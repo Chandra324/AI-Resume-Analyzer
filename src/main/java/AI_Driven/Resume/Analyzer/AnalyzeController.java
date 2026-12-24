@@ -82,6 +82,25 @@ public class AnalyzeController {
         return respond(r, new MatchService.Filters(minScore, workMode, location, company, postedWithinDays), page, size);
     }
 
+    /** Adds a skill the user typed; jobs are scored again on the next read. */
+    @PostMapping("/resumes/{id}/skills")
+    public void addSkill(@PathVariable Long id, @RequestParam("skill") String skill) {
+        resumes.addSkill(stored(id), skill);
+        matcher.forget(id);
+    }
+
+    @DeleteMapping("/resumes/{id}/skills")
+    public void removeSkill(@PathVariable Long id, @RequestParam("skill") String skill) {
+        resumes.removeSkill(stored(id), skill);
+        matcher.forget(id);
+    }
+
+    private ResumeEntity stored(Long id) {
+        return resumes.find(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No resume with id " + id))
+            .resume();
+    }
+
     @GetMapping("/resumes")
     public List<Map<String, Object>> listResumes() {
         List<Map<String, Object>> out = new ArrayList<>();
@@ -148,6 +167,13 @@ public class AnalyzeController {
         if (r.resume().isDegraded())
             notes.add("The AI could not parse this resume cleanly; skills come from the built-in vocabulary only. It will be retried next time.");
 
+        if (r.profile().getUserSkills() != null)
+            for (String s : r.profile().getUserSkills()) {
+                long n = matcher.countMentioning(s);
+                notes.add(n == 0 ? "No open job in the store mentions " + s + "."
+                    : n + " open job(s) mention " + s + ". The filters and your experience range still apply.");
+            }
+
         UserProfile shown = new UserProfile();                // do not send the whole resume text back
         UserProfile p = r.profile();
         shown.setFullName(p.getFullName());
@@ -156,6 +182,7 @@ public class AnalyzeController {
         shown.setYearsOfExperience(p.getYearsOfExperience());
         shown.setExperienceMonths(p.getExperienceMonths());
         shown.setSkills(p.getSkills());
+        shown.setUserSkills(p.getUserSkills());
         shown.setTargetRoles(p.getTargetRoles());
         shown.setLocation(p.getLocation());
         shown.setSummary(p.getSummary());

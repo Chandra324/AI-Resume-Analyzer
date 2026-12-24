@@ -347,6 +347,8 @@ public class ResumeController {
         // Only the resume's main skills count (generic ones like Git/Agile/HTML would let any job through).
         List<java.util.regex.Pattern> skillPats = new ArrayList<>();
         for (String s : ProfileFocus.primarySkills(p, 10)) skillPats.add(ProfileService.skillPattern(s));
+        if (p.getUserSkills() != null)
+            for (String s : p.getUserSkills()) skillPats.add(ProfileService.skillPattern(s));
         List<JobMatch> out = new ArrayList<>();
         for (JobMatch j : in) {
             String t = j.getTitle() == null ? "" : j.getTitle().toLowerCase();

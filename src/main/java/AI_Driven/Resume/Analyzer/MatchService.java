@@ -91,7 +91,8 @@ public class MatchService {
             scorer.scoreOne(jm, profile);
             int rule = jm.getMatchScore();
 
-            List<String> missingRequired = JdSkillExtractor.requiredMissing(job.getTitle(), job.getDescription(), resume.getResumeText());
+            List<String> missingRequired = JdSkillExtractor.requiredMissing(job.getTitle(), job.getDescription(),
+                resume.getResumeText() + "\n" + String.join("\n", ResumeService.userSkills(resume)));
             List<String> notes = new ArrayList<>();
             int adjusted = adjust(rule, job, profile, missingRequired, notes);
 
@@ -260,6 +261,15 @@ public class MatchService {
     }
 
     // ── reading results ──────────────────────────────────────────────────────
+
+    /** Drops the stored scores of a resume so they are computed again (its skills changed). */
+    public void forget(Long resumeId) { matches.deleteByResumeId(resumeId); }
+
+    /** How many open jobs mention this skill, whatever their score. */
+    public long countMentioning(String skill) {
+        return jobs.findByStatus(JobEntity.Status.ACTIVE).stream()
+            .filter(j -> scorer.mentions(j.getTitle() + " " + nz(j.getDescription()), skill)).count();
+    }
 
     /** One page of ranked matches (scores are made current first; cached rows are reused). */
     public MatchPage page(ResumeEntity resume, UserProfile profile, Filters f, int page, int size) {

@@ -150,6 +150,10 @@ public class JobMatchingService {
             skillsScore = (int) Math.min(100, Math.round((matched.size() * 100.0) / denom));
         }
 
+        long ownHits = profile.getUserSkills() == null ? 0
+            : profile.getUserSkills().stream().filter(s -> skillFoundInHaystack(s, rawHaystack)).count();
+        skillsScore = (int) Math.min(100, skillsScore + 25 * ownHits);
+
         // Experience / full-time checks need the original hyphens ("3-5 years", "full-time"),
         // which rawHaystack has already stripped.
         String plainHaystack = (jdText + " " + job.getTitle()).toLowerCase().replaceAll("\\s+", " ");
@@ -177,14 +181,14 @@ public class JobMatchingService {
         // Core-skill gate: if the job mentions none of the candidate's top skills (listed first on the
         // profile), it is a different kind of role (e.g. a database-admin job), so cap its score.
         List<String> coreSkills = focus.subList(0, Math.min(CORE_SKILL_COUNT, focus.size()));
-        boolean coreHit = coreSkills.isEmpty()
+        boolean coreHit = ownHits > 0 || coreSkills.isEmpty()
             || coreSkills.stream().anyMatch(s -> skillFoundInHaystack(s.trim(), rawHaystack));
         if (!coreHit) combinedScore = Math.min(combinedScore, NO_CORE_SKILL_CAP);
 
         // Framework anchor: if the resume is built around a framework (Spring Boot, React...) but the job never
         // mentions it, the job only shares generic infrastructure skills (cloud, Docker...) - it is not the same role.
         String anchor = focus.stream().filter(s -> FRAMEWORKS.contains(s.trim().toLowerCase())).findFirst().orElse(null);
-        if (anchor != null && !skillFoundInHaystack(anchor, rawHaystack)) {
+        if (anchor != null && ownHits == 0 && !skillFoundInHaystack(anchor, rawHaystack)) {
             combinedScore = (int) Math.round(combinedScore * 0.75);
         }
 
@@ -233,6 +237,11 @@ public class JobMatchingService {
         job.setMatchedSkills(dedup(matched));
         job.setMissingSkills(dedup(missing));
         return job;
+    }
+
+    /** True when the text mentions the skill (or a known spelling of it). */
+    boolean mentions(String text, String skill) {
+        return skillFoundInHaystack(skill, text.toLowerCase().replaceAll("[\\-_/]", " ").replaceAll("\\s+", " "));
     }
 
     /**

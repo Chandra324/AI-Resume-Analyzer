@@ -28,7 +28,11 @@ final class ProfileFocus {
 
     /** Non-generic skills with a weight = how many times the resume mentions them (1..6). Heaviest first. */
     static Map<String, Integer> weights(UserProfile profile) {
-        List<String> skills = profile.getSkills() == null ? List.of() : profile.getSkills();
+        // Weights describe the resume itself. Typed-in skills only ever add to a score (see JobMatchingService),
+        // so they are left out here and cannot push other jobs down.
+        List<String> skills = new ArrayList<>(profile.getSkills() == null ? List.of() : profile.getSkills());
+        if (profile.getUserSkills() != null)
+            skills.removeIf(s -> s != null && profile.getUserSkills().stream().anyMatch(s::equalsIgnoreCase));
         String text = profile.getResumeText() == null ? "" : profile.getResumeText();
         // Scoring calls this once per job with the same profile: reuse the last result instead of rescanning the resume.
         WeightsKey key = new WeightsKey(new ArrayList<>(skills), text);

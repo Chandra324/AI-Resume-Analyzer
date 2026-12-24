@@ -16,6 +16,7 @@ public class UserProfile {
     private int experienceMonths;    // total months worked, summed from the resume's work-history dates (0 = no dates found)
     private List<String> skills;
     private List<String> targetRoles;
+    private List<String> userSkills;  // typed in by the user; also listed in skills
     private String location;
     private String resumeText;        // original extracted text
     private String summary;           // AI-generated 2-line summary

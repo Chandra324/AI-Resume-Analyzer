@@ -141,7 +141,13 @@ public class JobSearchService {
         for (int i = 1; i < roles.size(); i++) out.add(roles.get(i));
         if (!p.isEmpty()) out.add(p.get(0) + " Developer");
         if (out.isEmpty()) out.add("Software Developer");
-        return new ArrayList<>(out);
+        List<String> result = new ArrayList<>(out);
+        // typed-in skills are searched too, right after the strongest query
+        if (profile.getUserSkills() != null) {
+            int at = 1;
+            for (String s : profile.getUserSkills()) result.add(at++, s + " Developer");
+        }
+        return result;
     }
 
     /** Candidate's city first, then India-wide, then other big tech hubs. */

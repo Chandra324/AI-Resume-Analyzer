@@ -8,6 +8,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -92,7 +93,7 @@ public class ResumeService {
         }
         log.info("Resume {} extracted by LLM ({} skills{})", r.getId(),
             profile.getSkills() == null ? 0 : profile.getSkills().size(), degraded ? ", degraded fallback" : "");
-        return new Result(r, profile, false);
+        return new Result(r, withUserSkills(profile, r), false);
     }
 
     public Optional<Result> find(Long id) {
@@ -124,10 +125,46 @@ public class ResumeService {
                 p.setYearsOfExperience(years);
                 p.setExperienceLevel(years <= 1 ? "fresher" : years <= 3 ? "junior" : years <= 6 ? "mid" : "senior");
             }
-            return p;
+            return withUserSkills(p, r);
         } catch (Exception e) {
             throw new IllegalStateException("Stored profile of resume " + r.getId() + " is unreadable: " + e.getMessage(), e);
         }
+    }
+
+    static List<String> userSkills(ResumeEntity r) {
+        String s = r.getUserSkills();
+        return s == null || s.isBlank() ? List.of() : List.of(s.split("\\|"));
+    }
+
+    private static UserProfile withUserSkills(UserProfile p, ResumeEntity r) {
+        List<String> own = userSkills(r);
+        if (own.isEmpty()) return p;
+        List<String> all = new ArrayList<>(p.getSkills() == null ? List.of() : p.getSkills());
+        for (String s : own) if (all.stream().noneMatch(s::equalsIgnoreCase)) all.add(s);
+        p.setSkills(all);
+        p.setUserSkills(own);
+        return p;
+    }
+
+    /** Adds a skill the user typed. */
+    public void addSkill(ResumeEntity r, String skill) {
+        String s = skill == null ? "" : skill.replace('|', ' ').trim().replaceAll("\\s+", " ");
+        if (s.isEmpty() || s.length() > 40) throw new IllegalArgumentException("Type a skill of 1 to 40 characters.");
+        List<String> known = toProfile(r).getSkills();
+        if (known != null && known.stream().anyMatch(s::equalsIgnoreCase))
+            throw new IllegalArgumentException(s + " is already in your skills.");
+        List<String> own = new ArrayList<>(userSkills(r));
+        if (own.size() >= 30) throw new IllegalArgumentException("You can add up to 30 skills.");
+        own.add(s);
+        r.setUserSkills(String.join("|", own));
+        repo.save(r);
+    }
+
+    public void removeSkill(ResumeEntity r, String skill) {
+        List<String> own = new ArrayList<>(userSkills(r));
+        own.removeIf(s -> s.equalsIgnoreCase(skill));
+        r.setUserSkills(own.isEmpty() ? null : String.join("|", own));
+        repo.save(r);
     }
 
     private boolean isCurrent(ResumeEntity r) {

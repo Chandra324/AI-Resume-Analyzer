@@ -318,7 +318,29 @@ function renderProfile() {
     <div class="meta">${esc(p.currentRole || "")} · ${esc(p.experienceLevel || "")} · ${esc(p.yearsOfExperience)} yrs · ${esc(p.location || "")}</div>
     <p>${esc(p.summary || "")}</p>
     <div><b>Target roles:</b> ${(p.targetRoles || []).map(r => `<span class="chip">${esc(r)}</span>`).join("")}</div>
-    <div style="margin-top:8px"><b>Skills (${(p.skills || []).length}):</b><br>${(p.skills || []).map(s => `<span class="chip">${esc(s)}</span>`).join("")}</div>`;
+    <div style="margin-top:8px"><b>Skills (${(p.skills || []).length}):</b><br>${(p.skills || []).map(s => `<span class="chip">${esc(s)}</span>`).join("")}</div>${skillBox(p, "r")}`;
+  wireSkillBox("r", async () => (await dCall("/resumes"))[0].id,      // the latest resume, the one this tab uses
+    async () => { profile = await call("/profile"); renderProfile(); });
+}
+
+// type your own skill (used by the Resume tab and the Dashboard)
+function skillBox(p, k) {
+  const own = (p.userSkills || []).map(s => `<button class="more" data-rm-${k}="${esc(s)}" title="Remove">${esc(s)} ✕</button>`).join(" ");
+  return `<div class="row" style="margin-top:8px"><input type="search" id="${k}Skill" maxlength="40" placeholder="Type your own skill…" aria-label="Add a skill">
+    <button class="btn ghost" id="${k}SkillAdd">Add skill</button>${own ? `<span class="meta">Added by you:</span> ${own}` : ""}</div><div id="${k}SkillMsg"></div>`;
+}
+function wireSkillBox(k, resumeId, refresh) {
+  const change = async (method, skill) => {
+    if (!skill.trim()) return;
+    show(k + "SkillMsg", "Updating skills and matching jobs…");
+    try {
+      await dCall("/resumes/" + await resumeId() + "/skills?skill=" + enc(skill.trim()), {method});
+      await refresh();
+    } catch (e) { show(k + "SkillMsg", e.message, true); }
+  };
+  $(k + "SkillAdd").onclick = () => change("POST", $(k + "Skill").value);
+  $(k + "Skill").onkeydown = e => { if (e.key === "Enter") change("POST", e.target.value); };
+  document.querySelectorAll(`[data-rm-${k}]`).forEach(b => b.onclick = () => change("DELETE", b.getAttribute(`data-rm-${k}`)));
 }
 
 // jobs
@@ -544,12 +566,13 @@ function dRender(d) {
     `<h3 style="margin:0 0 4px">${esc(p.fullName || d.resume.fileName)}</h3>` +
     `<div class="meta">${esc(p.currentRole || "")} · ${esc(p.yearsOfExperience)} yrs · ${esc(p.experienceLevel || "")} · ${esc(p.location || "")}</div>` +
     (p.summary ? `<p>${esc(p.summary)}</p>` : "") +
-    `<div><b>Skills</b><br>${(p.skills || []).map(s => `<span class="chip ok">${esc(s)}</span>`).join("") || "<span class='meta'>none found</span>"}</div>` +
+    `<div><b>Skills</b><br>${(p.skills || []).map(s => `<span class="chip ok">${esc(s)}</span>`).join("") || "<span class='meta'>none found</span>"}</div>` + skillBox(p, "d") +
     ((p.projects || []).length ? `<div style="margin-top:8px"><b>Projects</b><br>${p.projects.map(s => `<span class="chip">${esc(s)}</span>`).join("")}</div>` : "") +
     ((a.topMissingSkills || []).length ? `<div style="margin-top:8px"><b>Skills to add</b> <span class="meta">(required by your best-matching jobs but not on your resume)</span><br>${a.topMissingSkills.map(s => `<span class="chip miss">${esc(s)}</span>`).join("")}</div>` : "") +
     (d.notes || []).map(n => `<div class="msg">${esc(n)}</div>`).join("");
   dRenderJobs(d.jobs);
   dLoadSync();
+  wireSkillBox("d", async () => dResumeId, async () => dRender(await dCall("/resumes/" + dResumeId + "/matches?" + dFilterQuery(0))));
 }
 function dRenderJobs(j) {
   if (!j.items.length) {

@@ -36,6 +36,10 @@ public class ResumeEntity {
     @Lob
     private String profileJson;
 
+    /** Skills the user typed in, "|"-separated. Kept apart from profileJson so re-extraction never drops them. */
+    @Column(length = 2000)
+    private String userSkills;
+
     /** Version of the extraction prompt/logic that produced profileJson. */
     private int extractorVersion;
 

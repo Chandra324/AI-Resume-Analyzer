@@ -15,6 +15,9 @@ public interface JobMatchRepository extends JpaRepository<JobMatchEntity, Long> 
 
     List<JobMatchEntity> findByResumeId(Long resumeId);
 
+    @Transactional
+    void deleteByResumeId(Long resumeId);
+
     /** One page of a resume's matches over ACTIVE jobs, filtered and ranked in the database. */
     @Query(value = "select m from JobMatchEntity m join fetch m.job j "
         + "where m.resumeId = :rid and j.status = :active and m.score >= :minScore "
