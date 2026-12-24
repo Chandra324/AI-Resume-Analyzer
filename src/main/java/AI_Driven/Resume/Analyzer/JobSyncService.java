@@ -175,6 +175,30 @@ public class JobSyncService {
         }
     }
 
+    /** Where live-search results are filed. It has the lowest priority, so any synced copy of a job replaces it. */
+    private static final JobProvider SEARCH = new JobProvider() {
+        public String name() { return "search"; }
+        public boolean enabled() { return true; }
+        public int priority() { return 0; }
+        public Duration minInterval() { return Duration.ZERO; }
+        public List<JobMatch> fetch(List<String> queries) { return List.of(); }
+    };
+
+    /** Puts what a live search found (LinkedIn, remote job boards) into the store the Dashboard reads. Returns new jobs. */
+    public int saveSearchResults(List<JobMatch> found) {
+        // company-board results are left to the boards sync, which also knows when they close
+        List<JobMatch> real = JobMatch.copies(found.stream()
+            .filter(j -> !"career-portal".equals(j.getSource()))
+            .filter(j -> j.getApplyUrl() != null && j.getApplyUrl().startsWith("http")).toList());
+        if (real.isEmpty()) return 0;
+        lock.lock();                       // never write at the same time as a sync
+        try {
+            return tx.execute(s -> ingest(SEARCH, real, Instant.now()))[0];
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /** Upserts the fetched postings. Returns {inserted, updated, closed}. Runs in one transaction. */
     int[] ingest(JobProvider p, List<JobMatch> fetched, Instant runStart) {
         // one posting per key within the batch (keep the one with the longer description)
@@ -192,8 +216,12 @@ public class JobSyncService {
         List<JobEntity> toSave = new ArrayList<>();
         for (Map.Entry<String, JobMatch> en : batch.entrySet()) {
             JobMatch j = en.getValue();
-            String hash = JobNormalizer.contentHash(j);
             JobEntity e = existing.get(en.getKey());
+            // a search sighting never touches a job that a synced source owns (it would stop it from closing)
+            if (p == SEARCH && e != null && !SEARCH.name().equals(e.getProvider())) continue;
+            // a repeat sighting without the description must not erase the one already stored
+            if (e != null && blank(j.getJobDescription())) j.setJobDescription(e.getDescription());
+            String hash = JobNormalizer.contentHash(j);
             if (e == null) {
                 e = new JobEntity();
                 e.setDedupeKey(en.getKey());
@@ -209,7 +237,8 @@ public class JobSyncService {
                 if (reopened) { e.setStatus(JobEntity.Status.ACTIVE); e.setClosedAt(null); }
                 if (p.name().equals(e.getProvider())) classify(e, j);        // picks up improved classification rules
                 boolean sameOrBetter = p.name().equals(e.getProvider()) || priorityOf(e.getProvider()) <= p.priority();
-                if (sameOrBetter && !hash.equals(e.getContentHash())) {
+                boolean takeOver = SEARCH.name().equals(e.getProvider()) && p != SEARCH;
+                if (takeOver || (sameOrBetter && !hash.equals(e.getContentHash()))) {
                     apply(e, j, p, hash, now);
                     updated++;
                 } else if (reopened) {

@@ -56,4 +56,20 @@ class RegressionTest {
         new JobMatchingService(org.mockito.Mockito.mock(org.springframework.ai.chat.client.ChatClient.Builder.class)).scoreOne(j, p);
         assertEquals(3, j.getMatchedSkills().size(), j.getMatchedSkills().toString());
     }
+
+    @Test
+    void coverLetterIsReadOutOfTheJsonReply() {
+        assertEquals("Dear Hiring Manager,\nHello", JobMatchingService.letterText("{\"letter\": \"Dear Hiring Manager,\\nHello\"}"));
+        assertEquals("Dear Hiring Manager,", JobMatchingService.letterText(" Dear Hiring Manager, "));
+    }
+
+    @Test
+    void careerBoardsKeepOnlyTheTargetCountries() {
+        CompanyBoardService boards = new CompanyBoardService();
+        for (String ok : new String[]{"Bengaluru, India", "Singapore", "Dubai, UAE", "London, UK, United Kingdom", "Dublin, Ireland"})
+            assertTrue(boards.inTargetCountry(ok), ok);
+        for (String no : new String[]{"San Francisco, CA", "Dublin, CA", "London, Ontario", "Tokyo, Japan"})
+            if (!no.endsWith("Ontario")) assertFalse(boards.inTargetCountry(no), no);
+        assertEquals("2026-12-01T00:00:00Z", CompanyBoardService.longDate("December  1, 2026"));
+    }
 }

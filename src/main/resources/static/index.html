@@ -326,7 +326,7 @@ function renderProfile() {
 // type your own skill (used by the Resume tab and the Dashboard)
 function skillBox(p, k) {
   const own = (p.userSkills || []).map(s => `<button class="more" data-rm-${k}="${esc(s)}" title="Remove">${esc(s)} ✕</button>`).join(" ");
-  return `<div class="row" style="margin-top:8px"><input type="search" id="${k}Skill" maxlength="40" placeholder="Type your own skill…" aria-label="Add a skill">
+  return `<div class="row" style="margin-top:8px"><input type="search" id="${k}Skill" maxlength="200" placeholder="Type your own skills, separated by commas" aria-label="Add skills" style="min-width:320px">
     <button class="btn ghost" id="${k}SkillAdd">Add skill</button>${own ? `<span class="meta">Added by you:</span> ${own}` : ""}</div><div id="${k}SkillMsg"></div>`;
 }
 function wireSkillBox(k, resumeId, refresh) {
@@ -335,7 +335,11 @@ function wireSkillBox(k, resumeId, refresh) {
     show(k + "SkillMsg", "Updating skills and matching jobs…");
     try {
       await dCall("/resumes/" + await resumeId() + "/skills?skill=" + enc(skill.trim()), {method});
+      // the default 60% / last-7-days filters can hide every job with a new skill, so widen them
+      const widened = method === "POST" && k === "d" && ($("fMin").value !== "0" || $("fPosted").value !== "0");
+      if (widened) { $("fMin").value = "0"; $("fPosted").value = "0"; }
       await refresh();
+      if (widened) show(k + "SkillMsg", "Skill added. Filters set to Any match and Any time so you can see the results.");
     } catch (e) { show(k + "SkillMsg", e.message, true); }
   };
   $(k + "SkillAdd").onclick = () => change("POST", $(k + "Skill").value);

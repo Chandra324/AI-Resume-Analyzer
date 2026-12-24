@@ -33,6 +33,7 @@ public class ResumeController {
     private final CompanyBoardService   companyBoardService;
     private final HiringPostService     hiringPostService;
     private final ResumeService         resumeService;
+    private final JobSyncService        jobSyncService;
 
     /** The most recently used stored resume, so an upload on either tab applies everywhere (survives restarts). */
     private UserProfile currentProfile() {
@@ -47,7 +48,9 @@ public class ResumeController {
                             ResumeFileParser fileParser,
                             CompanyBoardService companyBoardService,
                             HiringPostService hiringPostService,
-                            ResumeService resumeService) {
+                            ResumeService resumeService,
+                            JobSyncService jobSyncService) {
+        this.jobSyncService = jobSyncService;
         this.resumeService = resumeService;
         this.hiringPostService = hiringPostService;
         this.fileParser = fileParser;
@@ -137,6 +140,8 @@ public class ResumeController {
         }
         lastNotes = notes;
 
+        boolean foundNothing = rawJobs.isEmpty();
+
         // 2. If everything returned nothing, use fallback cards (direct search links)
         if (rawJobs.isEmpty()) {
             rawJobs = buildFallbackJobs(profile);
@@ -172,6 +177,12 @@ public class ResumeController {
             List<String> n2 = new ArrayList<>(lastNotes);
             n2.add("Removed " + removed + " closed/expired postings.");
             lastNotes = n2;
+        }
+
+        // Keep what was found, so the Dashboard lists it too (not the search-link fallback cards).
+        if (!foundNothing) {
+            try { jobSyncService.saveSearchResults(rawJobs); }
+            catch (Exception e) { System.err.println("[Search] could not save results: " + e.getMessage()); }
         }
 
         // 4. Tag company type (GCC / MNC / Services / Product / Startup / Staffing / Other), score and rank

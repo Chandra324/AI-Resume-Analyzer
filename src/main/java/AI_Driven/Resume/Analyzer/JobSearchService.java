@@ -16,6 +16,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -107,6 +108,8 @@ public class JobSearchService {
             String allKeywords = String.join(" ", queries);
             jobs.addAll(searchRemoteOk(allKeywords));
             jobs.addAll(searchWeWorkRemotely(allKeywords));
+            jobs.addAll(searchJobicy(allKeywords));
+            jobs.addAll(searchArbeitnow(allKeywords));
             jobs.addAll(hackerNews.search(queries.get(0), 8));   // "Ask HN: Who is hiring?"
         }
 
@@ -212,6 +215,67 @@ public class JobSearchService {
     private static String shorten(String html) {
         String t = Jsoup.parse(html == null ? "" : html).text();
         return t.length() > 3000 ? t.substring(0, 3000) : t;
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  JOBICY (remote jobs) and ARBEITNOW (Germany / Europe): public JSON APIs
+    // ══════════════════════════════════════════════════════════════
+    private List<JobMatch> searchJobicy(String role) {
+        List<JobMatch> jobs = new ArrayList<>();
+        try {
+            HttpRequest req = HttpRequest.newBuilder().uri(URI.create("https://jobicy.com/api/v2/remote-jobs?count=50&tag=java"))
+                .header("User-Agent", USER_AGENT).timeout(Duration.ofSeconds(TIMEOUT_SEC)).GET().build();
+            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() != 200) return jobs;
+            for (JsonNode n : mapper.readTree(resp.body()).path("jobs")) {
+                String title = Jsoup.parse(n.path("jobTitle").asText("")).text();
+                String geo = n.path("jobGeo").asText("");
+                if (title.isBlank() || !titleMatchesRole(title, role) || !openToIndia(List.of(geo))) continue;
+                jobs.add(remoteCard("jobicy", title, n.path("companyName").asText(""), "Remote — " + geo,
+                    n.path("url").asText(""), shorten(n.path("jobDescription").asText("")), n.path("pubDate").asText("")));
+            }
+        } catch (Exception e) {
+            System.err.println("[Jobicy] Failed: " + e.getMessage());
+        }
+        return jobs;
+    }
+
+    private List<JobMatch> searchArbeitnow(String role) {
+        List<JobMatch> jobs = new ArrayList<>();
+        try {
+            HttpRequest req = HttpRequest.newBuilder().uri(URI.create("https://www.arbeitnow.com/api/job-board-api"))
+                .header("User-Agent", USER_AGENT).timeout(Duration.ofSeconds(TIMEOUT_SEC)).GET().build();
+            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() != 200) return jobs;
+            for (JsonNode n : mapper.readTree(resp.body()).path("data")) {
+                if (jobs.size() >= MAX_PER_SOURCE) break;
+                String title = n.path("title").asText("");
+                if (title.isBlank() || !titleMatchesRole(title, role)) continue;
+                long seconds = n.path("created_at").asLong(0);
+                String where = n.path("location").asText("").replaceFirst("^[,\\s]+", "");
+                jobs.add(remoteCard("arbeitnow", title, n.path("company_name").asText(""),
+                    where.isBlank() ? "Germany" : where + " (Europe)", n.path("url").asText(""),
+                    shorten(n.path("description").asText("")),
+                    seconds > 0 ? Instant.ofEpochSecond(seconds).toString() : ""));
+            }
+        } catch (Exception e) {
+            System.err.println("[Arbeitnow] Failed: " + e.getMessage());
+        }
+        return jobs;
+    }
+
+    private static JobMatch remoteCard(String source, String title, String company, String location,
+                                       String url, String description, String posted) {
+        JobMatch job = new JobMatch();
+        job.setSource(source);
+        job.setTitle(title);
+        job.setCompany(company);
+        job.setLocation(location);
+        job.setApplyUrl(url);
+        job.setJobDescription(description);
+        job.setPostedDate(posted);
+        job.setSalaryRange("Not disclosed");
+        return job;
     }
 
     // ══════════════════════════════════════════════════════════════

@@ -101,6 +101,25 @@ class JobSyncServiceTest {
     }
 
     @Test
+    void searchResultsAreStoredWithoutTakingOverSyncedJobs() {
+        boards.next = List.of(job("Java Developer", "Spring Boot", "http://c/1"));
+        svc.runSync(true, "boards");
+
+        assertEquals(0, svc.saveSearchResults(List.of(job("Java Developer", "longer text from a search", "http://l/1"))));
+        assertEquals("boards", only().getProvider());
+        assertEquals("Spring Boot", only().getDescription());
+
+        assertEquals(1, svc.saveSearchResults(List.of(job("Kafka Engineer", "Kafka and Java", "http://l/2"))));
+        svc.saveSearchResults(List.of(job("Kafka Engineer", "", "http://l/2")));   // seen again, no description
+        JobEntity found = jobs.findAll().stream().filter(e -> "search".equals(e.getProvider())).findFirst().orElseThrow();
+        assertEquals("Kafka and Java", found.getDescription());
+
+        boards.next = List.of(job("Kafka Engineer", "Kafka and Java", "http://c/2"));
+        tick(); svc.runSync(true, "boards");
+        assertTrue(jobs.findAll().stream().anyMatch(e -> e.getTitle().equals("Kafka Engineer") && "boards".equals(e.getProvider())));
+    }
+
+    @Test
     void repeatedSyncUpdatesInsteadOfDuplicating() {
         boards.next = List.of(job("Java Developer", "Spring Boot", "http://c/1"));
         JobSyncService.ProviderReport first = report(svc.runSync(true, "boards"), "boards");

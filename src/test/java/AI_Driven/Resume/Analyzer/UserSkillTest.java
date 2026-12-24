@@ -28,6 +28,14 @@ class UserSkillTest {
     }
 
     @Test
+    void differentSpellingsAndLoneLetters() {
+        assertTrue(scorer.mentions("We use React.js and NodeJS", "reactjs"));
+        assertTrue(scorer.mentions("We use React.js and NodeJS", "Node"));
+        assertTrue(scorer.mentions("Statistics in R or Python", "R"));
+        assertFalse(scorer.mentions("Join our R&D centre", "R"));
+    }
+
+    @Test
     void typedSkillRaisesJobsThatMentionItAndLeavesOthersAlone() {
         UserProfile before = profile(List.of("Java", "Spring Boot"), null);
         UserProfile after = profile(List.of("Java", "Spring Boot", "Python"), List.of("Python"));

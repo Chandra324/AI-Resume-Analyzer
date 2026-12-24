@@ -146,16 +146,21 @@ public class ResumeService {
         return p;
     }
 
-    /** Adds a skill the user typed. */
-    public void addSkill(ResumeEntity r, String skill) {
-        String s = skill == null ? "" : skill.replace('|', ' ').trim().replaceAll("\\s+", " ");
-        if (s.isEmpty() || s.length() > 40) throw new IllegalArgumentException("Type a skill of 1 to 40 characters.");
-        List<String> known = toProfile(r).getSkills();
-        if (known != null && known.stream().anyMatch(s::equalsIgnoreCase))
-            throw new IllegalArgumentException(s + " is already in your skills.");
+    /** Adds the skills the user typed; several can be given, separated by commas. */
+    public void addSkill(ResumeEntity r, String input) {
+        List<String> typed = new ArrayList<>();
+        for (String part : (input == null ? "" : input).split("[,;|\\n]")) {
+            String s = part.trim().replaceAll("\\s+", " ");
+            if (s.length() > 40) throw new IllegalArgumentException("Each skill can be up to 40 characters. Separate skills with commas.");
+            if (!s.isEmpty() && typed.stream().noneMatch(s::equalsIgnoreCase)) typed.add(s);
+        }
+        if (typed.isEmpty()) throw new IllegalArgumentException("Type a skill.");
+        List<String> known = toProfile(r).getSkills() == null ? List.of() : toProfile(r).getSkills();
+        List<String> fresh = typed.stream().filter(s -> known.stream().noneMatch(s::equalsIgnoreCase)).toList();
+        if (fresh.isEmpty()) throw new IllegalArgumentException(String.join(", ", typed) + ": already in your skills.");
         List<String> own = new ArrayList<>(userSkills(r));
-        if (own.size() >= 30) throw new IllegalArgumentException("You can add up to 30 skills.");
-        own.add(s);
+        if (own.size() + fresh.size() > 30) throw new IllegalArgumentException("You can add up to 30 skills.");
+        own.addAll(fresh);
         r.setUserSkills(String.join("|", own));
         repo.save(r);
     }

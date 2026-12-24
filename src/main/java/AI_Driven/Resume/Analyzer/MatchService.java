@@ -42,7 +42,7 @@ public class MatchService {
     public record ScoreStats(int jobs, int reused, int scored, int embeddingsComputed, boolean embeddingsAvailable) {}
 
     private static final Pattern FOREIGN = Pattern.compile(
-        "united states|\\busa\\b|\\bu\\.s\\.|, us\\b|united kingdom|\\buk\\b|canada|germany|singapore|australia|\\buae\\b|dubai"
+        "united states|\\busa\\b|\\bu\\.s\\.|, us\\b|united kingdom|\\buk\\b|canada|germany|singapore|australia|\\buae\\b|dubai|united arab emirates|abu dhabi|\\beurope\\b|amsterdam|dublin|munich|sydney|melbourne|vancouver"
         + "|netherlands|france|ireland|poland|spain|brazil|mexico|israel|london|new york|san francisco|toronto|berlin"
         + "|japan|china|philippines|indonesia|malaysia|south africa|nigeria|argentina|colombia");
 

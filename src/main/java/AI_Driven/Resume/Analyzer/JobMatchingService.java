@@ -239,6 +239,16 @@ public class JobMatchingService {
         return job;
     }
 
+    /** Ways of writing the same technology. */
+    private static final List<List<String>> SPELLINGS = List.of(
+        List.of("react", "reactjs", "react.js", "react js"),
+        List.of("node", "nodejs", "node.js", "node js"),
+        List.of("vue", "vuejs", "vue.js", "vue js"),
+        List.of("angular", "angularjs", "angular.js"),
+        List.of("kubernetes", "k8s"),
+        List.of("postgres", "postgresql"),
+        List.of("springboot", "spring boot"));
+
     /** True when the text mentions the skill (or a known spelling of it). */
     boolean mentions(String text, String skill) {
         return skillFoundInHaystack(skill, text.toLowerCase().replaceAll("[\\-_/]", " ").replaceAll("\\s+", " "));
@@ -251,6 +261,10 @@ public class JobMatchingService {
      */
     private boolean skillFoundInHaystack(String skill, String haystack) {
         String skillLower = skill.toLowerCase().replaceAll("[\\-_/]", " ").trim();
+
+        for (List<String> spellings : SPELLINGS)
+            if (spellings.contains(skillLower))
+                for (String spelling : spellings) if (containsToken(haystack, spelling)) return true;
 
         // Get alias list (includes the skill itself)
         List<String> aliases = SKILL_ALIASES.getOrDefault(skillLower,
@@ -274,7 +288,9 @@ public class JobMatchingService {
         }
         // Single-word: use word boundary (compiled once per term, not once per job)
         try {
-            Pattern p = TOKEN_PATTERNS.computeIfAbsent(term, t -> Pattern.compile(
+            Pattern p = TOKEN_PATTERNS.computeIfAbsent(term, t -> Pattern.compile(t.length() == 1
+                // a lone letter ("r", "c") must stand alone: not "r&d", "r.k." or "c's"
+                ? "(?<![a-z0-9&.'])" + Pattern.quote(t) + "(?![a-z0-9+#&'’]|\\.[a-z])" :
                 // lookarounds, not \\b: "c++", "c#" and ".net" start or end with a non-word character
                 (Character.isLetterOrDigit(t.charAt(0)) ? "(?<![a-z0-9])" : "") + Pattern.quote(t) + "(?![a-z0-9+#])"));
             return p.matcher(haystack).find();
@@ -399,6 +415,16 @@ public class JobMatchingService {
         } catch (Exception ignored) { return 0L; }
     }
 
+    /** The model is asked for {"letter": "..."}; a plain-text reply is used as it is. */
+    static String letterText(String reply) {
+        if (reply == null) return "";
+        try {
+            var node = new com.fasterxml.jackson.databind.ObjectMapper().readTree(reply);
+            if (node.path("letter").isTextual()) return node.path("letter").asText().trim();
+        } catch (Exception notJson) { /* plain text */ }
+        return reply.trim();
+    }
+
     public String generateCoverLetter(JobMatch job, UserProfile profile) {
         List<String> skills = profile.getSkills() == null ? List.of() : profile.getSkills();
         String prompt = "Write a short, professional cover letter (3 paragraphs, max 200 words).\n"
@@ -412,9 +438,10 @@ public class JobMatchingService {
             + "JOB TITLE: "         + job.getTitle()   + "\n"
             + "COMPANY: "           + job.getCompany() + "\n"
             + "JOB DESCRIPTION: "   + (job.getJobDescription() != null ? job.getJobDescription() : "") + "\n\n"
-            + "Write the cover letter directly, starting with 'Dear Hiring Manager,'";
+            + "The letter starts with 'Dear Hiring Manager,'.\n"
+            + "Reply as JSON with a single string field: {\"letter\": \"<the whole letter>\"}";
         try {
-            return chatClient.prompt().user(prompt).call().content();
+            return letterText(chatClient.prompt().user(prompt).call().content());
         } catch (Exception e) {
             String name     = profile.getFullName()    != null ? profile.getFullName()    : "Candidate";
             String role     = profile.getCurrentRole() != null ? profile.getCurrentRole() : "Software Engineer";
