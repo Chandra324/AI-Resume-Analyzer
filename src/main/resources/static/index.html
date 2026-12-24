@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Resume Analyzer</title>
+<style>
+  :root{--bg:#f6f7fb;--card:#fff;--text:#1c2030;--muted:#6b7280;--line:#e5e7eb;--accent:#4f46e5;--good:#16a34a;--mid:#d97706;--bad:#dc2626}
+  @media (prefers-color-scheme:dark){:root{--bg:#0f1117;--card:#181b24;--text:#e8eaf0;--muted:#9aa3b2;--line:#2a2f3c;--accent:#818cf8}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  header{padding:20px 16px;text-align:center}
+  header h1{margin:0;font-size:24px} header p{margin:4px 0 0;color:var(--muted)}
+  main{max-width:960px;margin:0 auto;padding:0 16px 48px}
+  .tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+  .tab{padding:8px 14px;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;cursor:pointer;font:inherit}
+  .tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+  textarea{width:100%;min-height:180px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;resize:vertical}
+  button.btn{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:9px 16px;font:inherit;cursor:pointer}
+  button.btn:disabled{opacity:.5;cursor:wait}
+  button.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+  select,input[type=file]{font:inherit;color:var(--text)}
+  select{padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card)}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+  .chip{display:inline-block;padding:2px 9px;margin:2px 3px 2px 0;border-radius:999px;font-size:12px;border:1px solid var(--line)}
+  .chip.ok{border-color:var(--good);color:var(--good)} .chip.miss{border-color:var(--bad);color:var(--bad)}
+  .job{display:grid;grid-template-columns:64px 1fr;gap:14px}
+  .score{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#fff}
+  .job h3{margin:0 0 2px;font-size:16px} .meta{color:var(--muted);font-size:13px}
+  .cover{white-space:pre-wrap;margin-top:10px;padding:10px;background:var(--bg);border-radius:8px;border:1px solid var(--line)}
+  .msg{padding:10px 12px;border-radius:8px;margin:10px 0;background:var(--bg);border:1px solid var(--line)}
+  .msg.err{border-color:var(--bad);color:var(--bad)}
+  pre{white-space:pre-wrap;margin:0;font:inherit}
+  .hidden{display:none} a{color:var(--accent)}
+
+  /* ── refreshed look ── */
+  :root{--shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06)}
+  header{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;padding:30px 16px 34px;margin-bottom:14px}
+  header h1{font-size:26px;letter-spacing:-.3px} header p{color:rgba(255,255,255,.88)}
+  .tabs{position:sticky;top:0;z-index:6;background:var(--bg);padding:10px 0;margin:0 0 4px}
+  .tab{font-weight:500;transition:background .15s}
+  .tab:hover{border-color:var(--accent)}
+  .card{box-shadow:var(--shadow)}
+  button.btn,.btn{transition:filter .15s,transform .05s} button.btn:hover:not(:disabled){filter:brightness(1.08)} button.btn:active{transform:translateY(1px)}
+  details.card summary{cursor:pointer;font-weight:600}
+  details.card[open] summary{margin-bottom:8px}
+
+  .spin{display:inline-block;width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite;vertical-align:-3px;margin-right:8px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .skeleton{height:110px;border-radius:12px;margin-bottom:12px;background:linear-gradient(90deg,var(--card) 25%,var(--line) 37%,var(--card) 63%);background-size:400% 100%;animation:sh 1.4s ease infinite;border:1px solid var(--line)}
+  @keyframes sh{0%{background-position:100% 50%}100%{background-position:0 50%}}
+
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0 0 12px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;box-shadow:var(--shadow);border-top:3px solid var(--c,var(--accent))}
+  .stat b{display:block;font-size:24px;line-height:1.2} .stat span{color:var(--muted);font-size:12.5px}
+
+  .toolbar{position:sticky;top:54px;z-index:5;background:var(--bg);padding:8px 0 10px}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .bar input[type=search]{flex:1 1 240px;min-width:0;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text);font:inherit}
+  .bar input[type=search]:focus,.bar select:focus{outline:2px solid var(--accent);outline-offset:0}
+
+  .job{display:grid;grid-template-columns:72px 1fr;gap:16px;border-left:4px solid var(--c,var(--line));transition:box-shadow .15s,transform .15s}
+  .job:hover{box-shadow:0 6px 18px rgba(16,24,40,.12);transform:translateY(-1px)}
+  .ring{width:64px;height:64px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--p)*1%),var(--line) 0);display:grid;place-items:center}
+  .ring span{width:50px;height:50px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-weight:700;font-size:15px;color:var(--text)}
+  .fit{display:block;text-align:center;font-size:11px;font-weight:600;margin-top:6px;color:var(--c)}
+  .job h3{font-size:17px;line-height:1.3}
+  .meta{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-top:2px}
+  .badge{display:inline-block;padding:1px 9px;border-radius:6px;font-size:11.5px;font-weight:600;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+  .badge.src{background:var(--bg);color:var(--muted);border:1px solid var(--line);font-weight:500}
+  .skills{margin-top:8px;font-size:12.5px}
+  .skills .lbl{color:var(--muted);font-size:12px;margin-right:4px}
+  .chip.na{border-style:dashed;color:var(--muted)}
+  .more{background:none;border:0;color:var(--accent);cursor:pointer;font:inherit;font-size:12px;padding:0 4px}
+  .job .row .btn{font-size:13.5px;padding:7px 13px}
+  .empty{text-align:center;padding:36px 16px;color:var(--muted)}
+  #moreBtn{display:block;margin:6px auto 0}
+  @media (max-width:560px){.job{grid-template-columns:1fr}.ring{width:56px;height:56px}.ring span{width:44px;height:44px}.toolbar{top:96px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>AI Resume Analyzer</h1>
+  <p>Upload your resume once — find jobs, see match scores, generate cover letters.</p>
+</header>
+<main>
+  <div class="tabs">
+    <button class="tab active" data-tab="dash">Dashboard</button>
+    <button class="tab" data-tab="resume">1. Resume</button>
+    <button class="tab" data-tab="jobs">2. Job search</button>
+    <button class="tab" data-tab="analyze">Analyze vs JD</button>
+  </div>
+
+  <!-- DASHBOARD: Upload resume -> Analyze -> View results (jobs come from the background-synchronised store) -->
+  <section id="tab-dash">
+    <div class="card">
+      <div class="row" style="margin-top:0">
+        <input type="file" id="dFile" accept=".pdf,.docx,.txt,.md">
+        <select id="dSaved" title="Or use a resume you analysed before"><option value="">— or pick a saved resume —</option></select>
+        <button class="btn" id="dAnalyze">Analyze</button>
+        <button class="btn ghost" id="dSyncNow" title="Fetch the latest jobs from the providers now">Sync jobs now</button>
+      </div>
+      <div class="meta" id="dSync" style="margin-top:8px">Checking job data…</div>
+      <div id="dMsg"></div>
+    </div>
+    <div id="dResults" class="hidden">
+      <div class="stats" id="dStats"></div>
+      <div class="card" id="dProfile"></div>
+      <div class="toolbar"><div class="bar">
+        <select id="fMin" title="Minimum match"><option value="0">Any match</option><option value="40">40%+</option><option value="60" selected>60%+</option><option value="75">75%+</option></select>
+        <select id="fMode" title="Work mode"><option value="">Remote / hybrid / onsite</option><option value="REMOTE">Remote</option><option value="HYBRID">Hybrid</option><option value="ONSITE">Onsite</option></select>
+        <select id="fPosted" title="Posted"><option value="1">Last 24 hours</option><option value="3">Last 3 days</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="0">Any time</option></select>
+        <input type="search" id="fLoc" placeholder="Location contains… (e.g. Hyderabad)">
+      </div></div>
+      <div id="dJobs"></div>
+      <div class="row" id="dPager" style="justify-content:center"></div>
+    </div>
+  </section>
+
+  <!-- RESUME -->
+  <section id="tab-resume" class="hidden">
+    <div class="card">
+      <textarea id="resumeText" placeholder="Paste your resume text here…"></textarea>
+      <div class="row">
+        <input type="file" id="resumeFile" accept=".pdf,.docx,.txt,.md">
+        <button class="btn" id="uploadBtn">Extract profile</button>
+      </div>
+      <div id="uploadMsg"></div>
+    </div>
+    <div class="card hidden" id="profileCard"></div>
+  </section>
+
+  <!-- JOBS -->
+  <section id="tab-jobs" class="hidden">
+    <div class="card">
+      <div class="row" style="margin-top:0">
+        <select id="platform">
+          <option value="both">All sources (incl. LinkedIn, read by the server)</option>
+          <option value="adzuna">Adzuna only</option>
+        </select>
+        <select id="focus" title="Also search these companies by name on LinkedIn (slower)">
+          <option value="">Company focus: none</option>
+          <option value="services">IT services / client-based (TCS, Infosys, Cognizant…)</option>
+          <option value="gcc">GCC / captive centres (JPMorgan, Barclays, Walmart…)</option>
+          <option value="analytics">Analytics firms (LatentView, Tredence, Fractal…)</option>
+          <option value="all">All of the above</option>
+        </select>
+        <button class="btn" id="searchBtn">Search all sources (from my resume)</button>
+        <button class="btn ghost" id="portalBtn">Search company career portals</button>
+      </div>
+      <div id="jobsMsg"></div>
+    </div>
+    <div class="card">
+      <b>Naukri &amp; Indeed — searches made from your resume</b>
+      <div id="boardLinks"><div class="meta">Extract your profile on the Resume tab first.</div></div>
+    </div>
+    <details class="card">
+      <summary>More places to search (open in your own browser)</summary>
+      <div id="portalLinks" class="meta" style="display:block;margin-top:6px"></div>
+    </details>
+    <div id="resultsWrap" class="hidden">
+      <div class="stats" id="stats"></div>
+      <div class="toolbar" id="exportRow">
+        <div class="bar">
+          <input type="search" id="q" placeholder="Filter by title, company, skill or city…" aria-label="Filter results">
+          <select id="sortBy" title="Sort"><option value="score">Best match first</option><option value="new">Newest first</option></select>
+          <select id="srcFilter" title="Source"><option value="">All sources</option></select>
+          <select id="typeFilter" title="Company type">
+            <option value="">All company types</option><option>GCC</option><option>MNC</option><option>Services</option>
+            <option>Product</option><option>Startup</option><option>Staffing</option><option value="Hiring post">LinkedIn hiring posts</option><option>Other</option>
+          </select>
+          <select id="minScore" title="Hide weak matches">
+            <option value="0">All matches</option><option value="40" selected>40%+ (relevant)</option>
+            <option value="60">60%+ (best fits)</option><option value="75">75%+</option>
+          </select>
+          <button class="btn ghost" id="csvBtn">Export CSV</button>
+          <button class="btn ghost" id="slackBtn">Send top 10 to Slack</button>
+        </div>
+        <div class="meta" style="margin-top:6px"><span id="countHint"></span><span id="slackHint"></span></div>
+      </div>
+    </div>
+    <div id="jobList"></div>
+  </section>
+
+  <!-- ANALYZE -->
+  <section id="tab-analyze" class="hidden">
+    <div class="card">
+      <label>Job description</label>
+      <textarea id="jdText" placeholder="Paste a job description. Uses the resume text from tab 1."></textarea>
+      <div class="row"><button class="btn" id="analyzeBtn">Analyze</button></div>
+      <div id="analyzeMsg"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+// Same origin by default. To run this file separately (e.g. on :3000), set API_BASE to "http://localhost:8080".
+const API_BASE = "";
+const API = API_BASE + "/api/v1/resume";
+const $ = id => document.getElementById(id);
+let profile = null, jobs = [];
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : "#";
+
+async function call(path, opts) {
+  const r = await fetch(API + path, opts);
+  const text = await r.text();
+  if (!r.ok) throw new Error(text || ("HTTP " + r.status));
+  try { return JSON.parse(text); } catch { return text; }
+}
+const post = (path, body) => call(path, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body ?? {})});
+const show = (id, text, err) => { $(id).innerHTML = text ? `<div class="msg${err ? " err" : ""}">${esc(text)}</div>` : ""; };
+async function busy(btn, fn) { btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } }
+
+// tabs
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x === t));
+  ["dash","resume","jobs","analyze"].forEach(n => $("tab-" + n).classList.toggle("hidden", n !== t.dataset.tab));
+});
+
+// file -> textarea
+let pickedFile = null;
+$("resumeFile").onchange = async e => {
+  pickedFile = e.target.files[0] || null;
+  if (pickedFile && /\.(txt|md)$/i.test(pickedFile.name)) { $("resumeText").value = await pickedFile.text(); pickedFile = null; }
+};
+
+// upload
+$("uploadBtn").onclick = () => busy($("uploadBtn"), async () => {
+  show("uploadMsg", "Extracting profile with AI…");
+  try {
+    if (pickedFile) {                       // PDF / DOCX -> server extracts the text
+      const fd = new FormData(); fd.append("file", pickedFile);
+      profile = await call("/upload-file", {method: "POST", body: fd});
+    } else {
+      profile = await post("/upload", {resumeText: $("resumeText").value});
+    }
+    if (profile.resumeText) $("resumeText").value = profile.resumeText;
+    show("uploadMsg", "");
+    renderProfile();
+  } catch (e) { show("uploadMsg", e.message, true); }
+});
+
+// Plain search pages opened in YOUR browser. The app never logs in, never sees or stores your credentials.
+function renderPortalLinks() {
+  const role = (profile.targetRoles && profile.targetRoles[0]) || "Full Stack Developer";
+  const city = profile.location || "Bengaluru";
+  const slug = s => s.toLowerCase().replace(/[^a-z0-9 ]/g, "").trim().replace(/ +/g, "-");
+  const skill = ((profile.skills && profile.skills[0]) || "java");
+  const groups = [
+    ["India", [
+      ["Naukri", "https://www.naukri.com/" + slug(role) + "-jobs-in-" + slug(city)],
+      ["Indeed India", "https://in.indeed.com/jobs?q=" + enc(role) + "&l=" + enc(city) + "&sort=date"],
+      ["Instahyre", "https://www.instahyre.com/search-jobs/?job_type=0&skills=" + enc(skill)],
+      ["Hirist", "https://www.hirist.tech/search/" + enc(role)],
+      ["Cutshort", "https://cutshort.io/jobs/" + slug(skill) + "-jobs"],
+      ["Wellfound", "https://wellfound.com/role/" + slug(role)],
+      ["Foundit", "https://www.foundit.in/srp/results?query=" + enc(role) + "&locations=" + enc(city)],
+    ]],
+    ["Remote", [
+      ["We Work Remotely", "https://weworkremotely.com/remote-jobs/search?term=" + enc(role)],
+      ["Remote OK", "https://remoteok.com/remote-" + slug(skill) + "-jobs"],
+      ["Remotive", "https://remotive.com/remote-jobs/software-development"],
+      ["Himalayas", "https://himalayas.app/jobs?q=" + enc(role)],
+    ]],
+    ["Social posts", [
+      // Opens Google (not linkedin.com): the result snippets show the post text, so LinkedIn itself is never loaded.
+      ["Google: LinkedIn 'we are hiring' posts (past week)", "https://www.google.com/search?tbs=qdr:w&q=" + enc('site:linkedin.com/posts "we are hiring" ' + role + " " + city)],
+      ["Google: LinkedIn hiring posts for " + skill, "https://www.google.com/search?tbs=qdr:m&q=" + enc('site:linkedin.com/posts hiring ' + skill + " developer India")],
+      ["X (Twitter)", "https://x.com/search?q=" + enc("hiring " + role + " India") + "&f=live"],
+      ["Reddit r/developersIndia", "https://www.reddit.com/r/developersIndia/search/?q=hiring&restrict_sr=1&sort=new"],
+      ["Reddit r/forhire", "https://www.reddit.com/r/forhire/search/?q=" + enc(skill) + "&restrict_sr=1&sort=new"],
+      ["Hacker News: Who is hiring", "https://hn.algolia.com/?dateRange=pastMonth&query=" + enc(skill + " india") + "&type=comment"],
+    ]],
+    ["Abroad", [
+      ["SEEK NZ", "https://www.seek.co.nz/" + slug(role) + "-jobs"],
+      ["Trade Me Jobs", "https://www.trademe.co.nz/a/jobs/search?search_string=" + enc(role)],
+      ["Relocate.me", "https://relocate.me/search?query=" + enc(skill)],
+    ]],
+  ];
+  $("portalLinks").innerHTML = groups.map(([g, L]) =>
+    `<div style="margin-top:4px"><b>${g}:</b> ` + L.map(([n, u]) =>
+      `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(n)}</a>`).join(" · ") + `</div>`).join("")
+    + `<div style="margin-top:6px">These open in your own browser as normal searches. This app never logs in to them and never sees your credentials.
+       Check each remote job's rules (some don't hire from India) and visa/relocation terms for abroad roles.</div>`;
+}
+// Naukri + Indeed: both block automated reading, so these open the exact search for YOUR resume in your own browser.
+async function renderBoardLinks() {
+  let queries = [];
+  try { queries = await call("/search-queries"); } catch {}
+  if (!queries.length) queries = [(profile.targetRoles || [])[0] || "Java Developer"];
+  queries = queries.slice(0, 4);
+  const city = (profile.location || "Bengaluru").split(",")[0].trim();
+  const yrs = Math.max(0, +profile.yearsOfExperience || 0);
+  const slug = s => s.toLowerCase().replace(/[^a-z0-9 ]/g, "").trim().replace(/ +/g, "-");
+  const rows = queries.map(q => {
+    const naukri = "https://www.naukri.com/" + slug(q) + "-jobs-in-" + slug(city) + "?experience=" + yrs;
+    const naukriIndia = "https://www.naukri.com/" + slug(q) + "-jobs?experience=" + yrs;
+    const indeed = "https://in.indeed.com/jobs?q=" + enc(q) + "&l=" + enc(city + ", India") + "&sort=date&fromage=14";
+    const indeedIndia = "https://in.indeed.com/jobs?q=" + enc(q) + "&l=India&sort=date&fromage=14";
+    const a = (n, u) => `<a class="btn ghost" style="text-decoration:none;padding:5px 11px;font-size:13px;border-radius:8px;border:1px solid var(--accent)" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${n}</a>`;
+    return `<div class="row" style="margin-top:8px"><b style="min-width:230px">${esc(q)}</b>
+      ${a("Naukri · " + esc(city), naukri)} ${a("Naukri · India", naukriIndia)} ${a("Indeed · " + esc(city), indeed)} ${a("Indeed · India", indeedIndia)}</div>`;
+  }).join("");
+  $("boardLinks").innerHTML = `<div class="meta" style="display:block">Built from your resume: skills, <b>${yrs} yrs</b> experience, <b>${esc(city)}</b>, newest first.
+    Naukri and Indeed can't be read by this app (bot protection), so these open the exact search in your browser.
+    For results inside this app, add free Adzuna keys.</div>${rows}`;
+}
+function renderProfile() {
+  renderPortalLinks();
+  renderBoardLinks();
+  const p = profile;
+  $("profileCard").classList.remove("hidden");
+  $("profileCard").innerHTML = `
+    <h2 style="margin-top:0">${esc(p.fullName || "Candidate")}</h2>
+    <div class="meta">${esc(p.currentRole || "")} · ${esc(p.experienceLevel || "")} · ${esc(p.yearsOfExperience)} yrs · ${esc(p.location || "")}</div>
+    <p>${esc(p.summary || "")}</p>
+    <div><b>Target roles:</b> ${(p.targetRoles || []).map(r => `<span class="chip">${esc(r)}</span>`).join("")}</div>
+    <div style="margin-top:8px"><b>Skills (${(p.skills || []).length}):</b><br>${(p.skills || []).map(s => `<span class="chip">${esc(s)}</span>`).join("")}</div>`;
+}
+
+// jobs
+function scoreColor(s) { return s >= 70 ? "var(--good)" : s >= 45 ? "var(--mid)" : "var(--bad)"; }
+// ── integrations (no OAuth needed) ──
+const enc = encodeURIComponent;
+const gmailUrl = (j, body) => "https://mail.google.com/mail/?view=cm&fs=1&su=" + enc("Application: " + j.title + " at " + j.company) + "&body=" + enc((body || "") + "\n\nJob link: " + (j.applyUrl || ""));
+function calendarUrl(j) {
+  const d = new Date(Date.now() + 86400000), p = n => String(n).padStart(2, "0");
+  const day = d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate());
+  return "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + enc("Apply: " + j.title + " @ " + j.company)
+    + "&details=" + enc("Apply link: " + (j.applyUrl || "") + "\nMatch score: " + j.matchScore + "%") + "&dates=" + day + "/" + day;
+}
+const csvCell = v => { let s = String(v ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+$("csvBtn").onclick = () => {
+  const rows = [["Score","Title","Company","Location","Source","Salary","Matched skills","Missing skills","Apply URL"]]
+    .concat(jobs.map(j => [j.matchScore, j.title, j.company, j.location, j.source, j.salaryRange, (j.matchedSkills||[]).join("; "), (j.missingSkills||[]).join("; "), j.applyUrl]));
+  const blob = new Blob(["﻿" + rows.map(r => r.map(csvCell).join(",")).join("\r\n")], {type: "text/csv;charset=utf-8"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "job-matches.csv"; a.click();
+};
+$("slackBtn").onclick = () => busy($("slackBtn"), async () => {
+  try { const r = await post("/../integrations/slack", jobs.slice(0, 10)); $("slackHint").textContent = "Sent " + r.sent + " jobs to Slack."; }
+  catch (e) { $("slackHint").textContent = e.message; }
+});
+fetch(API_BASE + "/api/v1/integrations/status").then(r => r.json()).then(s => {
+  if (!s.slack) { $("slackBtn").title = "Set SLACK_WEBHOOK_URL and restart to enable"; $("slackBtn").classList.add("hidden"); }
+}).catch(() => {});
+
+// LinkedIn jobs are fetched by the server. Many organizations block linkedin.com, so the page never
+// navigates the browser there: show a copy-only link, and a search for the same role on the company's own site.
+const isLinkedIn = u => /(^|\/\/|\.)linkedin\.com/i.test(u || "");
+function applyButtons(j, i) {
+  const btnStyle = "text-decoration:none;padding:7px 14px;border-radius:8px;";
+  if (isLinkedIn(j.applyUrl)) {
+    const q = enc(j.title + " " + j.company + " careers apply");
+    return `<button class="btn" data-copyurl="${i}">Copy LinkedIn link</button>
+      <a class="btn ghost" style="${btnStyle}border:1px solid var(--accent);color:var(--accent)" href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener noreferrer">Find on company site</a>`;
+  }
+  return `<a class="btn" style="${btnStyle}background:var(--accent);color:#fff" href="${esc(safeUrl(j.applyUrl))}" target="_blank" rel="noopener noreferrer">Open &amp; apply</a>`;
+}
+function ago(d) {
+  const t = Date.parse(d); if (!t) return "";
+  const h = Math.round((Date.now() - t) / 3600000);
+  return h < 1 ? "just now" : h < 24 ? h + "h ago" : Math.round(h / 24) + "d ago";
+}
+const PAGE = 25;
+let limit = PAGE;
+const fitLabel = s => s >= 75 ? "Excellent fit" : s >= 60 ? "Strong fit" : s >= 45 ? "Fair fit" : "Weak fit";
+const chips = (list, cls, max, key) => {
+  const head = list.slice(0, max).map(s => `<span class="chip ${cls}">${esc(s)}</span>`).join("");
+  const rest = list.slice(max);
+  return head + (rest.length
+    ? `<span class="hidden" data-rest="${key}">${rest.map(s => `<span class="chip ${cls}">${esc(s)}</span>`).join("")}</span>`
+      + `<button class="more" data-toggle="${key}">+${rest.length} more</button>` : "");
+};
+["minScore", "typeFilter", "srcFilter", "sortBy"].forEach(id => $(id).onchange = () => { limit = PAGE; renderJobs(); });
+$("q").oninput = () => { limit = PAGE; renderJobs(); };
+
+function renderStats() {
+  const n = (a, b) => jobs.filter(j => j.matchScore >= a && j.matchScore < b).length;
+  const cards = [
+    ["Total found", jobs.length, "var(--accent)"],
+    ["Excellent / strong (60%+)", n(60, 101), "var(--good)"],
+    ["Fair (45–59%)", n(45, 60), "var(--mid)"],
+    ["Weak (under 45%)", n(0, 45), "var(--muted)"],
+  ];
+  $("stats").innerHTML = cards.map(([l, v, c]) => `<div class="stat" style="--c:${c}"><b>${v}</b><span>${l}</span></div>`).join("");
+}
+function fillSources() {
+  const cur = $("srcFilter").value;
+  const counts = {}; jobs.forEach(j => counts[j.source || "other"] = (counts[j.source || "other"] || 0) + 1);
+  $("srcFilter").innerHTML = `<option value="">All sources</option>`
+    + Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([s, c]) => `<option value="${esc(s)}">${esc(s)} (${c})</option>`).join("");
+  $("srcFilter").value = counts[cur] ? cur : "";
+}
+function renderJobs() {
+  $("resultsWrap").classList.toggle("hidden", !jobs.length);
+  const min = +$("minScore").value, type = $("typeFilter").value, src = $("srcFilter").value;
+  const q = $("q").value.trim().toLowerCase();
+  let list = jobs.map((j, i) => ({j, i})).filter(({j}) =>
+    j.matchScore >= min && (!type || j.companyType === type) && (!src || j.source === src)
+    && (!q || [j.title, j.company, j.location, (j.matchedSkills || []).join(" ")].join(" ").toLowerCase().includes(q)));
+  if ($("sortBy").value === "new") list.sort((a, b) => (Date.parse(b.j.postedDate) || 0) - (Date.parse(a.j.postedDate) || 0));
+  $("countHint").textContent = jobs.length ? `Showing ${Math.min(limit, list.length)} of ${list.length} matching (${jobs.length} found in total)  ` : "";
+  const page = list.slice(0, limit);
+  $("jobList").innerHTML = page.map(({j, i}) => {
+    const c = scoreColor(j.matchScore), ag = ago(j.postedDate);
+    const sal = j.salaryRange && !/not disclosed/i.test(j.salaryRange) ? j.salaryRange : "";
+    return `
+    <div class="card job" style="--c:${c};--p:${+j.matchScore || 0}">
+      <div><div class="ring"><span>${esc(j.matchScore)}%</span></div><span class="fit">${fitLabel(j.matchScore)}</span></div>
+      <div>
+        <h3>${esc(j.title)}</h3>
+        <div class="meta">
+          <span><b>${esc(j.company)}</b></span>
+          ${j.location ? `<span>📍 ${esc(j.location)}</span>` : ""}
+          ${sal ? `<span>💰 ${esc(sal)}</span>` : ""}
+          ${ag ? `<span>🕒 ${esc(ag)}</span>` : ""}
+          <span class="badge">${esc(j.companyType || "Other")}</span><span class="badge src">${esc(j.source)}</span>
+        </div>
+        <div class="skills">
+          ${(j.matchedSkills || []).length ? `<span class="lbl">In this job:</span>${chips(j.matchedSkills, "ok", 8, "m" + i)}` : ""}
+        </div>
+        ${(j.missingSkills || []).length ? `<div class="skills"><span class="lbl" title="Skills from your resume that this posting doesn't mention">Not mentioned:</span>${chips(j.missingSkills, "na", 4, "x" + i)}</div>` : ""}
+        <div class="row">
+          ${applyButtons(j, i)}
+          <button class="btn ghost" data-cl="${i}">Cover letter</button>
+          <a class="btn ghost" style="text-decoration:none;padding:7px 14px;border-radius:8px;border:1px solid var(--accent);color:var(--accent)" href="${esc(calendarUrl(j))}" target="_blank" rel="noopener noreferrer">+ Calendar</a>
+        </div>
+        <div id="cl-${i}"></div>
+      </div>
+    </div>`;
+  }).join("") || `<div class="card empty">${jobs.length ? "No jobs match these filters. Try a lower match % or clear the search box." : "No jobs found."}</div>`;
+  if (list.length > limit)
+    $("jobList").insertAdjacentHTML("beforeend", `<button class="btn ghost" id="moreBtn">Show ${Math.min(PAGE, list.length - limit)} more (${list.length - limit} left)</button>`);
+  if ($("moreBtn")) $("moreBtn").onclick = () => { limit += PAGE; renderJobs(); };
+  document.querySelectorAll("[data-toggle]").forEach(b => b.onclick = () => {
+    const el = document.querySelector(`[data-rest="${b.dataset.toggle}"]`);
+    const open = el.classList.toggle("hidden") === false;
+    b.textContent = open ? "show less" : "+" + el.children.length + " more";
+  });
+  document.querySelectorAll("[data-cl]").forEach(b => b.onclick = () => coverLetter(+b.dataset.cl, b));
+  document.querySelectorAll("[data-copyurl]").forEach(b => b.onclick = async () => {
+    try { await navigator.clipboard.writeText(jobs[+b.dataset.copyurl].applyUrl); b.textContent = "Copied ✓"; }
+    catch { b.textContent = "Copy failed"; }
+  });
+}
+async function coverLetter(i, btn) {
+  await busy(btn, async () => {
+    $("cl-" + i).innerHTML = `<div class="msg">Writing…</div>`;
+    try {
+      const r = await post("/cover-letter", jobs[i]);
+      $("cl-" + i).innerHTML = `<div class="cover">${esc(r.coverLetter)}</div>
+        <div class="row"><button class="btn ghost" id="copy-${i}">Copy</button>
+          <a class="btn ghost" style="text-decoration:none;padding:7px 14px;border-radius:8px;border:1px solid var(--accent);color:var(--accent)" href="${esc(gmailUrl(jobs[i], r.coverLetter))}" target="_blank" rel="noopener noreferrer">Compose in Gmail</a></div>`;
+      $("copy-" + i).onclick = () => navigator.clipboard.writeText(r.coverLetter);
+    } catch (e) { $("cl-" + i).innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  });
+}
+async function runSearch(btn, path, body) {
+  await busy(btn, async () => {
+    $("jobsMsg").innerHTML = `<div class="msg"><span class="spin"></span>Searching every source built from your resume (job boards, company career boards, LinkedIn jobs and hiring posts)… this can take 1–2 minutes.</div>`;
+    $("resultsWrap").classList.add("hidden");
+    $("jobList").innerHTML = `<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>`;
+    try {
+      jobs = await post(path, body);
+      limit = PAGE;
+      let notes = [];
+      try { notes = await call("/search-notes"); } catch {}
+      show("jobsMsg", `Done — ${jobs.length} jobs found and ranked against your resume.` + (notes.length ? "  ⚠ " + notes.join("  ⚠ ") : ""));
+      renderStats(); fillSources(); renderJobs();
+    }
+    catch (e) { show("jobsMsg", e.message, true); $("jobList").innerHTML = ""; }
+  });
+}
+$("searchBtn").onclick = () => runSearch($("searchBtn"), "/search", {platform: $("platform").value, focus: $("focus").value});
+$("portalBtn").onclick = () => runSearch($("portalBtn"), "/career-portals");
+
+// analyze
+$("analyzeBtn").onclick = () => busy($("analyzeBtn"), async () => {
+  show("analyzeMsg", "Analyzing…");
+  try {
+    const out = await post("/analyze", {resumeText: $("resumeText").value, jobDescription: $("jdText").value});
+    $("analyzeMsg").innerHTML = `<div class="msg"><pre>${esc(out)}</pre></div>`;
+  } catch (e) { show("analyzeMsg", e.message, true); }
+});
+
+// restore profile if backend still has one
+call("/profile").then(p => { profile = p; renderProfile(); }).catch(() => {});
+
+// ═════════════ Dashboard: Upload -> Analyze -> View results ═════════════
+const DAPI = API_BASE + "/api/v1/app";
+let dResumeId = null, dPage = 0;
+
+async function dCall(path, opts) {
+  const r = await fetch(DAPI + path, opts);
+  const text = await r.text();
+  if (!r.ok) throw new Error(text || ("HTTP " + r.status));
+  try { return JSON.parse(text); } catch { return text; }
+}
+function ago(iso) {
+  const t = Date.parse(iso || "");
+  if (!t) return "";
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (m < 1) return "just now";
+  if (m < 60) return m + " min ago";
+  if (m < 48 * 60) return Math.round(m / 60) + " h ago";
+  return Math.round(m / 1440) + " days ago";
+}
+function dFilterQuery(page) {
+  const q = new URLSearchParams({ minScore: $("fMin").value, workMode: $("fMode").value, location: $("fLoc").value.trim(),
+    postedWithinDays: $("fPosted").value, page: String(page), size: "20" });
+  return q;
+}
+async function dLoadSaved(selectId) {
+  try {
+    const list = await dCall("/resumes");
+    $("dSaved").innerHTML = '<option value="">— or pick a saved resume —</option>' +
+      list.map(r => `<option value="${esc(r.id)}">${esc(r.fileName)} · ${esc(ago(r.lastUsedAt))}</option>`).join("");
+    if (selectId) $("dSaved").value = String(selectId);
+    else if (list.length) $("dSaved").value = String(list[0].id);      // most recent: Analyze works without re-uploading
+  } catch (e) { /* no saved resumes yet */ }
+}
+async function dLoadSync() {
+  try {
+    const s = await dCall("/sync/status");
+    const prov = s.providers.map(p => esc(p.provider) + (p.configured ? "" : " (no key)")).join(", ");
+    $("dSync").innerHTML = (s.lastSyncAt ? "Last job sync: <b>" + esc(ago(s.lastSyncAt)) + "</b>" : "<b>No job sync has finished yet</b>")
+      + " · " + s.activeJobs + " open jobs stored" + (s.running ? " · <b>syncing now…</b>" : "") + " · providers: " + prov;
+  } catch (e) { $("dSync").textContent = "Job sync status unavailable."; }
+}
+function dRender(d) {
+  dResumeId = d.resume.id;
+  $("dResults").classList.remove("hidden");
+  const a = d.analysis, p = d.resume.profile;
+  $("dStats").innerHTML =
+    `<div class="stat" style="--c:${scoreColor(a.compatibilityScore)}"><b>${a.compatibilityScore}%</b><span>Resume compatibility<br>(avg. of your best 10 jobs)</span></div>` +
+    `<div class="stat" style="--c:var(--good)"><b>${a.strongMatches}</b><span>Strong matches (70%+)</span></div>` +
+    `<div class="stat" style="--c:var(--mid)"><b>${a.goodMatches}</b><span>Good matches (50%+)</span></div>` +
+    `<div class="stat"><b>${a.activeJobs}</b><span>Open jobs searched</span></div>` +
+    `<div class="stat"><b>${d.resume.profileFromCache ? "Reused" : "New"}</b><span>${d.resume.profileFromCache ? "Resume unchanged — no AI call" : "Resume analysed by AI"}</span></div>`;
+  $("dProfile").innerHTML =
+    `<h3 style="margin:0 0 4px">${esc(p.fullName || d.resume.fileName)}</h3>` +
+    `<div class="meta">${esc(p.currentRole || "")} · ${esc(p.yearsOfExperience)} yrs · ${esc(p.experienceLevel || "")} · ${esc(p.location || "")}</div>` +
+    (p.summary ? `<p>${esc(p.summary)}</p>` : "") +
+    `<div><b>Skills</b><br>${(p.skills || []).map(s => `<span class="chip ok">${esc(s)}</span>`).join("") || "<span class='meta'>none found</span>"}</div>` +
+    ((p.projects || []).length ? `<div style="margin-top:8px"><b>Projects</b><br>${p.projects.map(s => `<span class="chip">${esc(s)}</span>`).join("")}</div>` : "") +
+    ((a.topMissingSkills || []).length ? `<div style="margin-top:8px"><b>Skills to add</b> <span class="meta">(required by your best-matching jobs but not on your resume)</span><br>${a.topMissingSkills.map(s => `<span class="chip miss">${esc(s)}</span>`).join("")}</div>` : "") +
+    (d.notes || []).map(n => `<div class="msg">${esc(n)}</div>`).join("");
+  dRenderJobs(d.jobs);
+  dLoadSync();
+}
+function dRenderJobs(j) {
+  if (!j.items.length) {
+    $("dJobs").innerHTML = `<div class="msg">No matching jobs with these filters. Try a lower match %, a longer time window, or clear the location.</div>`;
+    $("dPager").innerHTML = "";
+    return;
+  }
+  $("dJobs").innerHTML = j.items.map(m => {
+    const when = m.postedDate ? "posted " + ago(m.postedDate) : "first seen " + ago(m.firstSeen);
+    const exp = m.minYears ? m.minYears + "+ yrs experience" : "experience not stated";
+    const mode = m.workMode && m.workMode !== "UNKNOWN" ? m.workMode.toLowerCase() : "work mode not stated";
+    return `<div class="card job"><div class="score" style="background:${scoreColor(m.matchScore)}">${m.matchScore}%</div><div>
+      <h3><a href="${esc(safeUrl(m.applyUrl))}" target="_blank" rel="noopener noreferrer">${esc(m.title)}</a></h3>
+      <div class="meta">${esc(m.company)} · ${esc(m.location)} · ${esc(mode)} · ${esc(exp)} · ${esc(when)} · via ${esc(m.source)}${m.companyType ? " · " + esc(m.companyType) : ""}</div>
+      <div style="margin:6px 0">${esc(m.reason || "")}</div>
+      <div>${(m.matchedSkills || []).map(s => `<span class="chip ok">${esc(s)}</span>`).join("")}${(m.missingRequiredSkills || []).map(s => `<span class="chip miss" title="Required by this job, not on your resume">${esc(s)}</span>`).join("")}</div>
+      <div class="row"><a class="btn" style="text-decoration:none" href="${esc(safeUrl(m.applyUrl))}" target="_blank" rel="noopener noreferrer">Apply</a></div>
+    </div></div>`;
+  }).join("");
+  const last = Math.max(0, j.totalPages - 1);
+  $("dPager").innerHTML = `<button class="btn ghost" id="dPrev" ${j.page <= 0 ? "disabled" : ""}>‹ Prev</button>
+    <span class="meta">Page ${j.page + 1} of ${Math.max(1, j.totalPages)} · ${j.totalElements} jobs</span>
+    <button class="btn ghost" id="dNext" ${j.page >= last ? "disabled" : ""}>Next ›</button>`;
+  $("dPrev").onclick = () => dLoadPage(j.page - 1);
+  $("dNext").onclick = () => dLoadPage(j.page + 1);
+}
+async function dLoadPage(page) {
+  if (dResumeId == null) return;
+  try {
+    const d = await dCall("/resumes/" + dResumeId + "/matches?" + dFilterQuery(page));
+    dRenderJobs(d.jobs);
+    $("dJobs").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (e) { show("dMsg", e.message, true); }
+}
+$("dAnalyze").onclick = () => busy($("dAnalyze"), async () => {
+  show("dMsg", "");
+  const fd = new FormData();
+  const f = $("dFile").files[0];
+  if (f) fd.append("file", f); else if ($("dSaved").value) fd.append("resumeId", $("dSaved").value);
+  else { show("dMsg", "Choose a resume file first (PDF, DOCX or TXT).", true); return; }
+  for (const [k, v] of dFilterQuery(0)) fd.append(k, v);
+  $("dMsg").innerHTML = `<div class="msg"><span class="spin"></span>Analyzing your resume and matching it against stored jobs…</div>`;
+  try {
+    const d = await dCall("/analyze", { method: "POST", body: fd });
+    $("dMsg").innerHTML = "";
+    dRender(d);
+    $("dFile").value = "";
+    dLoadSaved(d.resume.id);
+  } catch (e) { show("dMsg", e.message, true); }
+});
+$("dSyncNow").onclick = () => busy($("dSyncNow"), async () => {
+  $("dMsg").innerHTML = `<div class="msg"><span class="spin"></span>Fetching the latest jobs…</div>`;
+  try {
+    const r = await dCall("/sync?force=true", { method: "POST" });
+    const lines = r.providers.map(p => `${p.provider}: ${p.status}${p.status === "OK" ? ` (${p.fetched} fetched, ${p.inserted} new, ${p.updated} updated, ${p.closed} closed)` : p.message ? " – " + p.message : ""}`);
+    $("dMsg").innerHTML = `<div class="msg">${lines.map(esc).join("<br>")}</div>`;
+    dLoadSync();
+    if (dResumeId != null) dLoadPage(0);
+  } catch (e) { show("dMsg", e.message, true); }
+});
+["fMin", "fMode", "fPosted"].forEach(id => $(id).onchange = () => dLoadPage(0));
+let dTimer = null;
+$("fLoc").oninput = () => { clearTimeout(dTimer); dTimer = setTimeout(() => dLoadPage(0), 400); };
+dLoadSaved(); dLoadSync(); setInterval(dLoadSync, 60000);
+</script>
+</body>
+</html>
